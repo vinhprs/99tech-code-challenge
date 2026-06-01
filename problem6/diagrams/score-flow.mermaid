@@ -1,0 +1,39 @@
+---
+config:
+  look: handDrawn
+  theme: neutral
+---
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant API as API
+    participant PG as Postgres
+    participant R as Redis
+    participant V as SSE viewers
+
+    Note over U,PG: 1. Start action - issue token
+    U->>API: POST /actions/start (JWT)
+    API->>PG: INSERT action (PENDING, expected_points)
+    API-->>U: { actionToken, expiresIn }
+
+    Note over U,R: 2. Complete action - atomic
+    U->>API: POST /score/complete { actionToken }
+
+    rect rgb(248, 240, 220)
+    API->>PG: UPDATE actions SET CONSUMED WHERE PENDING
+    alt token invalid or used
+        PG-->>API: 0 rows
+        API-->>U: 409 Conflict
+    else first use
+        PG-->>API: 1 row
+        API->>PG: UPDATE users SET score += points RETURNING
+        PG-->>API: newScore
+    end
+    end
+
+    API->>R: ZADD leaderboard newScore userId
+    API-->>U: { newScore, rank }
+
+    Note over API,V: 3. Broadcast to all nodes
+    API->>R: PUBLISH leaderboard:updates
+    R-->>V: SSE: leaderboard_update

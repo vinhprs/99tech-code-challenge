@@ -1,0 +1,30 @@
+---
+config:
+  look: handDrawn
+  theme: neutral
+---
+flowchart TB
+    subgraph Clients["Clients"]
+        C1["Web / Mobile"]
+        SSE["SSE viewers"]
+    end
+
+    LB["Load Balancer"]
+
+    subgraph APITier["API tier - stateless, horizontal scale"]
+        A1["API node 1"]
+        A2["API node 2"]
+        A3["API node N"]
+    end
+
+    subgraph DataTier["Data tier"]
+        PG[("PostgreSQL<br/>source of truth")]
+        R[("Redis<br/>ZSET + Pub/Sub")]
+    end
+
+    C1 --> LB
+    SSE -.->|"long-lived<br/>SSE"| LB
+    LB --> A1 & A2 & A3
+    A1 & A2 & A3 -->|"writes"| PG
+    A1 & A2 & A3 <-->|"ZADD,<br/>ZREVRANGE"| R
+    A1 & A2 & A3 <-.->|"PUBLISH /<br/>SUBSCRIBE"| R
